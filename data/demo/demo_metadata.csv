@@ -1,0 +1,11 @@
+donor_id,age,sex,batch
+DEMO0001,45,M,batch2
+DEMO0002,62,M,batch2
+DEMO0003,64,F,batch1
+DEMO0004,54,M,batch1
+DEMO0005,68,M,batch1
+DEMO0006,56,M,batch2
+DEMO0007,44,F,batch1
+DEMO0008,62,F,batch1
+DEMO0009,40,F,batch2
+DEMO0010,53,M,batch2

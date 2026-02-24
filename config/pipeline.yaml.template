@@ -1,0 +1,38 @@
+# Pipeline Configuration File
+# All paths relative to repository root
+#
+# SETUP:
+# 1. Copy this file: cp config/pipeline.yaml.template config/pipeline.yaml
+# 2. Fill in project_name and input paths below
+# 3. Run: make explore  (to see available cell types and metadata columns)
+# 4. Fill in analysis and covariate sections based on explore output
+# 5. Run: make all
+
+# Project name — used to create data/<project_name>/ and results/<project_name>/
+project_name: my_project
+
+# Input data (raw files live in raw_data/, outside of data/)
+input:
+  h5ad_path: raw_data/YOUR_FILE.h5ad
+  metadata_path: raw_data/metadata.csv  # optional; required if covariate_adjustment is specified
+
+# Cell type analysis
+# IMPORTANT: Run `make explore` first to see available cell types and metadata columns
+analysis:
+  cell_type: FILL_IN       # Value from celltype_col to subset (e.g., 'ETP', 'HSC', 'B cells')
+  celltype_col: FILL_IN    # Column in adata.obs containing cell type labels
+  donor_id_col: FILL_IN    # Column in adata.obs containing donor identifiers
+
+# Covariate adjustment (optional — delete this section entirely to skip)
+# Run `make explore` to see available metadata columns before setting these
+covariate_adjustment:
+  sample_col: Donor        # Column in metadata_path matching donor IDs in h5ad
+  covariates:              # Continuous covariates to adjust for
+    - FILL_IN
+  categorical_covariates:  # Categorical covariates to adjust for
+    - FILL_IN
+
+# Genes to visualize on trajectory plot
+visualization:
+  genes_to_plot: []        # Specific gene names; if empty, uses top N from ranking
+  n_genes_to_plot: 6       # Number of top-ranked genes to plot (when genes_to_plot is empty)

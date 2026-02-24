@@ -1,0 +1,18 @@
+# Demo Pipeline Configuration
+# Pre-configured for the included synthetic demo dataset.
+# Run with: make demo
+
+project_name: demo
+
+input:
+  h5ad_path: data/demo/demo_10donors_500genes.h5ad
+  metadata_path: data/demo/demo_metadata.csv
+
+analysis:
+  cell_type: ETP
+  celltype_col: predicted_labels_coarse
+  donor_id_col: donor_id
+
+visualization:
+  genes_to_plot: []
+  n_genes_to_plot: 3
