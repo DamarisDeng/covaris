@@ -1,0 +1,40 @@
+FROM rocker/r-ver:4.3
+
+# Install all system dependencies upfront
+RUN apt-get update && apt-get install -y \
+    libxml2-dev \
+    libcurl4-openssl-dev \
+    libssl-dev \
+    libfreetype6-dev \
+    libpng-dev \
+    libfribidi-dev \
+    libharfbuzz-dev \
+    libjpeg-dev \
+    zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install CRAN packages in groups
+RUN R -e "install.packages(c('remotes', 'Rcpp', 'rlang', 'digest', 'glue', 'withr'))"
+
+RUN R -e "install.packages(c('mgcv', 'igraph', 'gtools', 'matrixStats', 'sp', 'ggplot2'))"
+
+RUN R -e "install.packages(c('RSpectra', 'irlba', 'RANN', 'princurve', 'ashr'))"
+
+RUN R -e "install.packages(c('gratia', 'ggrepel', 'tidyr', 'dplyr', 'tibble', 'purrr'))"
+
+RUN R -e "install.packages('Rfit')"
+
+# Install dimRed from source (not available as binary for R 4.3)
+RUN R -e "install.packages('dimRed', type='source')"
+
+# Install shiny (required by MorphoGAM even for non-interactive use)
+RUN R -e "install.packages(c('shiny', 'httpuv', 'xtable', 'sourcetools', 'later', 'promises'))"
+
+# Install MorphoGAM
+RUN R -e "remotes::install_github('phillipnicol/MorphoGAM', dependencies=FALSE)"
+
+# Copy entrypoint script
+COPY docker/run_morphogam.R /usr/local/bin/run_morphogam.R
+RUN chmod +x /usr/local/bin/run_morphogam.R
+
+ENTRYPOINT ["Rscript", "/usr/local/bin/run_morphogam.R"]
