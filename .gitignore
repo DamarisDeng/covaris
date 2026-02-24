@@ -1,0 +1,33 @@
+# Pipeline data (per-project intermediates)
+data/*/
+!data/demo/
+
+# Pipeline results
+results/*/
+
+# Raw data (user-provided)
+raw_data/*
+!raw_data/.gitkeep
+!raw_data/README.md
+
+# Large data files
+*.h5ad
+!data/demo/*.h5ad
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# uv
+.venv/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
