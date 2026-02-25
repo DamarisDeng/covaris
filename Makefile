@@ -1,4 +1,4 @@
-.PHONY: help setup clean clean-results all demo docker-build explore
+.PHONY: help setup clean clean-results all demo docker-build docker-pull explore
 
 # Configuration
 CONFIG  ?= config/pipeline.yaml
@@ -75,8 +75,27 @@ demo:
 	$(MAKE) all CONFIG=config/pipeline.demo.yaml
 
 # Build MorphoGAM Docker image (repo root is build context for docker/run_morphogam.R)
+DOCKER_IMAGE := morphogam-trajectory:latest
+DOCKER_HUB_IMAGE := damarisdeng/morphogam-trajectory:latest
+
 docker-build:
-	docker build -f docker/Dockerfile.morphogam -t morphogam-trajectory:latest .
+	@if docker image inspect $(DOCKER_IMAGE) >/dev/null 2>&1; then \
+		echo "Image $(DOCKER_IMAGE) already exists. Skipping build."; \
+	else \
+		echo "Building $(DOCKER_IMAGE)..."; \
+		docker build -f docker/Dockerfile.morphogam -t $(DOCKER_IMAGE) .; \
+	fi
+
+# Pull from Docker Hub (only if not already present locally)
+docker-pull:
+	@if docker image inspect $(DOCKER_IMAGE) >/dev/null 2>&1; then \
+		echo "Image $(DOCKER_IMAGE) already exists locally. Skipping pull."; \
+	else \
+		echo "Pulling $(DOCKER_HUB_IMAGE) from Docker Hub..."; \
+		docker pull $(DOCKER_HUB_IMAGE); \
+		docker tag $(DOCKER_HUB_IMAGE) $(DOCKER_IMAGE); \
+		echo "Image pulled and tagged as $(DOCKER_IMAGE)"; \
+	fi
 
 # First-time setup
 setup: docker-build
@@ -109,7 +128,8 @@ help:
 	@echo "  explore        Inspect h5ad file structure (cell types, metadata columns)"
 	@echo "  all            Run full pipeline (default: config/pipeline.yaml)"
 	@echo "  demo           Run pipeline on the included demo dataset"
-	@echo "  docker-build   Build MorphoGAM Docker image"
+	@echo "  docker-build   Build MorphoGAM Docker image (skips if exists)"
+	@echo "  docker-pull    Pull MorphoGAM Docker image from Docker Hub (skips if exists locally)"
 	@echo "  clean          Remove all generated files for current project"
 	@echo "  clean-results  Remove only results for current project"
 	@echo "  help           Show this message"
@@ -119,4 +139,5 @@ help:
 	@echo "  make explore                 # Inspect your data (do this first!)"
 	@echo "  make all                     # Run full pipeline"
 	@echo "  make demo                    # Test on demo dataset"
+	@echo "  make docker-pull             # Pull image from Docker Hub instead of building"
 	@echo "  make CONFIG=custom.yaml all  # Use a custom config"
