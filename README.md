@@ -12,7 +12,8 @@ Covaris measures how similarly different donors' cells occupy gene expression sp
 ## Quick Start
 
 ```bash
-# 1. First-time setup (builds Docker image, installs dependencies)
+# 1. First-time setup (downloads pre-built Docker image, installs dependencies)
+#    Or use 'make docker-build' to build from source instead
 make setup
 
 # 2. Copy and fill in the config template

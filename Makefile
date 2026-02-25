@@ -14,56 +14,77 @@ RESULTS   := results/$(PROJECT)
 # ──────────────────────────────────────────────
 # Default target
 # ──────────────────────────────────────────────
-all: visualize
+all:
+	@echo "========================================"
+	@echo "Covaris Pipeline"
+	@echo "  Config: $(CONFIG)"
+	@echo "  Project: $(PROJECT)"
+	@echo "  Cell type: $(CELLTYPE)"
+	@echo "========================================"
+	@$(MAKE) visualize
 
 # ──────────────────────────────────────────────
 # Stage 1: Load and subset
 # ──────────────────────────────────────────────
 $(PROCESSED)/$(CELLTYPE)_subset.h5ad: $(CONFIG)
+	@echo "[Stage 1] Load and subset data → $(PROCESSED)/$(CELLTYPE)_subset.h5ad"
 	$(PYTHON) src/pipeline/01_load_and_subset.py --config $(CONFIG)
 
 # ──────────────────────────────────────────────
 # Stage 2: Compute similarity
 # ──────────────────────────────────────────────
 $(RESULTS)/$(CELLTYPE)_measures.csv: $(PROCESSED)/$(CELLTYPE)_subset.h5ad
+	@echo "[Stage 2] Computing pairwise similarity → $(RESULTS)/$(CELLTYPE)_measures.csv"
 	$(PYTHON) src/pipeline/02_compute_similarity.py --config $(CONFIG)
 
 # ──────────────────────────────────────────────
 # Stage 3: Symmetrize
 # ──────────────────────────────────────────────
 $(RESULTS)/$(CELLTYPE)_matrix.csv: $(RESULTS)/$(CELLTYPE)_measures.csv
+	@echo "[Stage 3] Symmetrizing similarity matrix → $(RESULTS)/$(CELLTYPE)_matrix.csv"
 	$(PYTHON) src/pipeline/03_symmetrize_matrix.py --config $(CONFIG)
 
 # ──────────────────────────────────────────────
 # Stage 4: Adjust covariates
 # ──────────────────────────────────────────────
 $(RESULTS)/$(CELLTYPE)_adjusted.csv: $(RESULTS)/$(CELLTYPE)_matrix.csv
+	@echo "[Stage 4] Adjusting for covariates → $(RESULTS)/$(CELLTYPE)_adjusted.csv"
 	$(PYTHON) src/pipeline/04_adjust_covariates.py --config $(CONFIG)
 
 # ──────────────────────────────────────────────
 # Stage 5: Create donor AnnData
 # ──────────────────────────────────────────────
 $(PROCESSED)/$(CELLTYPE)_donor.h5ad: $(PROCESSED)/$(CELLTYPE)_subset.h5ad $(RESULTS)/$(CELLTYPE)_adjusted.csv
+	@echo "[Stage 5] Creating donor-level AnnData → $(PROCESSED)/$(CELLTYPE)_donor.h5ad"
 	$(PYTHON) src/pipeline/05_create_donor_adata.py --config $(CONFIG)
 
 # ──────────────────────────────────────────────
 # Stage 6: Rank genes
 # ──────────────────────────────────────────────
 $(RESULTS)/$(CELLTYPE)_gene_correlations.csv: $(PROCESSED)/$(CELLTYPE)_subset.h5ad $(RESULTS)/$(CELLTYPE)_adjusted.csv
+	@echo "[Stage 6] Ranking genes by KL divergence correlation → $(RESULTS)/$(CELLTYPE)_gene_correlations.csv"
 	$(PYTHON) src/pipeline/06_rank_genes.py --config $(CONFIG)
 
 # ──────────────────────────────────────────────
 # Stage 7: Fit trajectory
 # ──────────────────────────────────────────────
 $(RESULTS)/$(CELLTYPE)_trajectory.csv: $(PROCESSED)/$(CELLTYPE)_donor.h5ad
+	@echo "[Stage 7] Fitting MorphoGAM trajectory → $(RESULTS)/$(CELLTYPE)_trajectory.csv"
 	$(PYTHON) src/pipeline/07_fit_trajectory.py --config $(CONFIG)
 
 # ──────────────────────────────────────────────
 # Stage 8: Visualize
 # ──────────────────────────────────────────────
 visualize: $(RESULTS)/$(CELLTYPE)_top_genes_trajectory.png
+	@echo ""
+	@echo "========================================"
+	@echo "Pipeline complete!"
+	@echo "  Results: $(RESULTS)/"
+	@echo "  Plot: $(RESULTS)/$(CELLTYPE)_top_genes_trajectory.png"
+	@echo "========================================"
 
 $(RESULTS)/$(CELLTYPE)_top_genes_trajectory.png: $(PROCESSED)/$(CELLTYPE)_donor.h5ad $(RESULTS)/$(CELLTYPE)_gene_correlations.csv $(RESULTS)/$(CELLTYPE)_trajectory.csv
+	@echo "[Stage 8] Visualizing top genes → $(RESULTS)/$(CELLTYPE)_top_genes_trajectory.png"
 	$(PYTHON) src/pipeline/08_visualize_genes.py --config $(CONFIG)
 
 # ──────────────────────────────────────────────
@@ -72,6 +93,8 @@ $(RESULTS)/$(CELLTYPE)_top_genes_trajectory.png: $(PROCESSED)/$(CELLTYPE)_donor.
 
 # Run on demo dataset
 demo:
+	@echo "Running pipeline on DEMO dataset..."
+	@echo ""
 	$(MAKE) all CONFIG=config/pipeline.demo.yaml
 
 # Build MorphoGAM Docker image (repo root is build context for docker/run_morphogam.R)
@@ -98,10 +121,23 @@ docker-pull:
 	fi
 
 # First-time setup
-setup: docker-build
+setup: docker-pull
+	@echo "Installing Python dependencies..."
 	uv sync
+	@echo "Creating directories..."
 	mkdir -p raw_data
-	@echo "Setup complete. Place your h5ad file in raw_data/ (see docs/ADDING_DATASETS.md)"
+	@echo ""
+	@echo "========================================"
+	@echo "Setup complete!"
+	@echo ""
+	@echo "Next steps:"
+	@echo "  1. Place your h5ad file in raw_data/"
+	@echo "  2. Run 'make explore' to inspect your data"
+	@echo "  3. Edit config/pipeline.yaml with your settings"
+	@echo "  4. Run 'make all' to execute the pipeline"
+	@echo ""
+	@echo "See docs/ADDING_DATASETS.md for detailed instructions."
+	@echo "========================================"
 
 # Explore h5ad structure (run before filling in pipeline.yaml)
 explore:
@@ -109,13 +145,17 @@ explore:
 
 # Remove all generated files for the current project
 clean:
+	@echo "Cleaning all generated files for project '$(PROJECT)'..."
 	rm -rf data/$(PROJECT)/* results/$(PROJECT)/*
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 	find . -type f -name "*.pyc" -delete 2>/dev/null || true
+	@echo "Clean complete."
 
 # Remove only results (keep processed h5ad files)
 clean-results:
+	@echo "Cleaning results for project '$(PROJECT)'..."
 	rm -rf results/$(PROJECT)/*
+	@echo "Clean complete."
 
 # ──────────────────────────────────────────────
 # Help
@@ -124,20 +164,20 @@ help:
 	@echo "Covaris Pipeline"
 	@echo ""
 	@echo "Targets:"
-	@echo "  setup          Install deps, build Docker image, create directories"
+	@echo "  setup          Install deps, pull Docker image from Hub, create directories"
 	@echo "  explore        Inspect h5ad file structure (cell types, metadata columns)"
 	@echo "  all            Run full pipeline (default: config/pipeline.yaml)"
 	@echo "  demo           Run pipeline on the included demo dataset"
-	@echo "  docker-build   Build MorphoGAM Docker image (skips if exists)"
 	@echo "  docker-pull    Pull MorphoGAM Docker image from Docker Hub (skips if exists locally)"
+	@echo "  docker-build   Build MorphoGAM Docker image from source (skips if exists)"
 	@echo "  clean          Remove all generated files for current project"
 	@echo "  clean-results  Remove only results for current project"
 	@echo "  help           Show this message"
 	@echo ""
 	@echo "Usage:"
-	@echo "  make setup                   # First-time setup"
+	@echo "  make setup                   # First-time setup (pulls from Docker Hub)"
 	@echo "  make explore                 # Inspect your data (do this first!)"
 	@echo "  make all                     # Run full pipeline"
 	@echo "  make demo                    # Test on demo dataset"
-	@echo "  make docker-pull             # Pull image from Docker Hub instead of building"
+	@echo "  make docker-build            # Build image from source instead of pulling"
 	@echo "  make CONFIG=custom.yaml all  # Use a custom config"
