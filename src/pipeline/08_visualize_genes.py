@@ -19,6 +19,8 @@ from pathlib import Path
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+
+from covaris.config import get_cell_type
 import numpy as np
 import pandas as pd
 import scanpy as sc
@@ -38,7 +40,7 @@ def main():
     processed_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
 
-    cell_type = config['analysis']['cell_type']
+    cell_type = get_cell_type(config)
     vis_config = config.get('visualization', {})
     genes_to_plot = vis_config.get('genes_to_plot', [])
     n_genes_to_plot = vis_config.get('n_genes_to_plot', 10)

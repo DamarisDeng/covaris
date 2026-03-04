@@ -57,3 +57,9 @@ make clean                   # Remove generated files for current project
 - [Pipeline stages](docs/PIPELINE.md) — what each stage does, inputs/outputs
 - [Adding datasets](docs/ADDING_DATASETS.md) — how to run on a new h5ad file
 - [Troubleshooting](docs/TROUBLESHOOTING.md) — common errors and fixes
+
+## TODO
+- optimize `make explore`, too much information displaying now
+
+later:
+- write some document, or some skill / agent / MCP for AI to do the analysis

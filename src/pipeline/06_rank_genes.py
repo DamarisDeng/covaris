@@ -19,6 +19,7 @@ import pandas as pd
 import scanpy as sc
 
 from covaris.feature_detection import rank_genes_by_correlation
+from covaris.config import get_cell_type
 
 
 def main():
@@ -35,7 +36,7 @@ def main():
     processed_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
 
-    cell_type = config['analysis']['cell_type']
+    cell_type = get_cell_type(config)
     subset_path = processed_dir / f"{cell_type}_subset.h5ad"
     adjusted_path = results_dir / f"{cell_type}_adjusted.csv"
     corr_out = results_dir / f"{cell_type}_gene_correlations.csv"

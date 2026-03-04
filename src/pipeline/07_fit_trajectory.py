@@ -18,6 +18,7 @@ import pandas as pd
 import scanpy as sc
 
 from covaris.trajectory import fit_trajectory_from_pca, _check_docker_available
+from covaris.config import get_cell_type
 
 DOCKER_IMAGE = 'morphogam-trajectory:latest'
 
@@ -36,7 +37,7 @@ def main():
     processed_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
 
-    cell_type = config['analysis']['cell_type']
+    cell_type = get_cell_type(config)
     donor_path = processed_dir / f"{cell_type}_donor.h5ad"
     out_path = results_dir / f"{cell_type}_trajectory.csv"
 

@@ -1,4 +1,5 @@
 from covaris.calculate_metrics import identify_uncalculated_pairs, shape_conformity_measure
+from covaris.config import get_cell_type
 from covaris.organize_data import initialize_donor_adata, aggregate_all_genes, measure2matrix
 from covaris.regress_covariates import (
     infer_covariate_types,

@@ -9,28 +9,20 @@
 # 5. Run: make all
 
 # Project name — used to create data/<project_name>/ and results/<project_name>/
-project_name: my_project
+project_name: follicular_lymphoma
 
 # Input data (raw files live in raw_data/, outside of data/)
 input:
-  h5ad_path: raw_data/YOUR_FILE.h5ad
-  metadata_path: raw_data/metadata.csv  # optional; required if covariate_adjustment is specified
+  h5ad_path: raw_data/follicular_lymphoma/follicular_lymphoma.h5ad
 
 # Cell type analysis
 # IMPORTANT: Run `make explore` first to see available cell types and metadata columns
 analysis:
-  cell_type: FILL_IN       # Value from celltype_col to subset (e.g., 'ETP', 'HSC', 'B cells')
-  celltype_col: FILL_IN    # Column in adata.obs containing cell type labels
-  donor_id_col: FILL_IN    # Column in adata.obs containing donor identifiers
+  # cell_type: null  # Value from celltype_col to subset (quoted string with space)
+  celltype_col: cell_type    # Column in adata.obs containing cell type labels
+  donor_id_col: donor_id     # Column in adata.obs containing donor identifiers
 
-# Covariate adjustment (optional — delete this section entirely to skip)
-# Run `make explore` to see available metadata columns before setting these
-covariate_adjustment:
-  sample_col: Donor        # Column in metadata_path matching donor IDs in h5ad
-  covariates:              # Continuous covariates to adjust for
-    - FILL_IN
-  categorical_covariates:  # Categorical covariates to adjust for
-    - FILL_IN
+# Covariate adjustment: omitted (no adjustment needed for this analysis)
 
 # Genes to visualize on trajectory plot
 visualization:
