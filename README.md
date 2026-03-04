@@ -31,6 +31,37 @@ make all
 
 Results land in `results/<project_name>/`.
 
+## File Structure
+
+### Input Files
+
+```
+raw_data/
+├── your_data.h5ad              # Required: single-cell RNA-seq (AnnData)
+├── metadata.csv                # Optional: for covariate adjustment
+└── your_data_preprocessed.h5ad # Optional: if already QC-filtered
+```
+
+H5AD must contain:
+- `.X` — gene expression matrix
+- `.obs` — cell metadata with cell type and donor ID columns
+
+### Output Files
+
+```
+data/{project}/
+├── {celltype}_subset.h5ad      # Cell-type filtered data
+└── {celltype}_donor.h5ad       # Donor-level aggregated data
+
+results/{project}/
+├── {celltype}_measures.csv           # Pairwise similarity scores
+├── {celltype}_matrix.csv             # Donor×donor similarity matrix
+├── {celltype}_adjusted.csv           # Covariate-adjusted similarity
+├── {celltype}_gene_correlations.csv  # Ranked genes (KL divergence)
+├── {celltype}_trajectory.csv         # Donor trajectory scores
+└── {celltype}_top_genes_trajectory.png  # Final visualization
+```
+
 ## Demo Mode
 
 Try the pipeline on a built-in synthetic dataset (no data needed, ~5 min):
