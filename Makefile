@@ -2,7 +2,7 @@
 # Each stage checks if its output exists and skips if up-to-date
 FORCE:
 
-.PHONY: help setup clean clean-results all demo docker-build docker-pull explore visualize check-inputs
+.PHONY: help setup clean clean-results all demo docker-build docker-pull explore visualize check-inputs preprocess
 
 # Configuration
 CONFIG  ?= config/pipeline.yaml
@@ -14,6 +14,10 @@ PROJECT  := $(shell uv run python -c "import yaml; print(yaml.safe_load(open('$(
 # Input file paths from config (for prerequisite checks)
 H5AD_PATH     := $(shell uv run python -c "import yaml; print(yaml.safe_load(open('$(CONFIG)'))['input']['h5ad_path'])" 2>/dev/null)
 METADATA_PATH := $(shell uv run python -c "import yaml, sys; d=yaml.safe_load(open('$(CONFIG)')); print(d['input'].get('metadata_path', ''))" 2>/dev/null)
+
+# Preprocessing paths from config
+RAW_H5AD      := $(shell uv run python -c "import yaml; d=yaml.safe_load(open('$(CONFIG)')); print(d.get('preprocess', {}).get('raw_h5ad_path', ''))" 2>/dev/null)
+PREPROC_H5AD  := $(shell uv run python -c "import yaml; d=yaml.safe_load(open('$(CONFIG)')); d.get('preprocess', {}).setdefault('raw_h5ad_path', ''); raw = d['preprocess']['raw_h5ad_path']; print(raw.rsplit('.',1)[0] + '_preprocessed.h5ad')" 2>/dev/null)
 
 # Check if covariate adjustment is enabled (to determine if metadata is required)
 HAS_COVARIATE := $(shell uv run python -c "import yaml; print('covariate_adjustment' in yaml.safe_load(open('$(CONFIG)')))" 2>/dev/null)
@@ -185,14 +189,22 @@ setup: docker-pull
 # Validate input files exist before running pipeline
 check-inputs:
 	@if [ ! -f "$(H5AD_PATH)" ]; then \
-		echo "Error: Input h5ad file not found:"; \
-		echo "  Expected: $(H5AD_PATH)"; \
-		echo ""; \
-		echo "Please:"; \
-		echo "  1. Place your h5ad file at the path above, or"; \
-		echo "  2. Update input.h5ad_path in $(CONFIG)"; \
-		echo "  3. Run 'make explore' to inspect your data structure"; \
-		exit 1; \
+		if [ -n "$(RAW_H5AD)" ] && [ -f "$(RAW_H5AD)" ]; then \
+			echo "Note: Preprocessed file not found: $(H5AD_PATH)"; \
+			echo "  Raw file exists: $(RAW_H5AD)"; \
+			echo ""; \
+			echo "Run 'make preprocess' to create the preprocessed file."; \
+			exit 1; \
+		else \
+			echo "Error: Input h5ad file not found:"; \
+			echo "  Expected: $(H5AD_PATH)"; \
+			echo ""; \
+			echo "Please:"; \
+			echo "  1. Place your h5ad file at the path above, or"; \
+			echo "  2. Update input.h5ad_path in $(CONFIG)"; \
+			echo "  3. Run 'make explore' to inspect your data structure"; \
+			exit 1; \
+		fi; \
 	fi
 	@if [ "$(HAS_COVARIATE)" = "True" ] && [ -n "$(METADATA_PATH)" ] && [ ! -f "$(METADATA_PATH)" ]; then \
 		echo "Error: Metadata file not found (required for covariate_adjustment):"; \
@@ -203,6 +215,19 @@ check-inputs:
 		exit 1; \
 	fi
 	@echo "Input files validated."
+
+# Preprocess raw h5ad file
+preprocess: $(CONFIG)
+	@if [ -n "$(RAW_H5AD)" ] && [ -f "$(RAW_H5AD)" ]; then \
+	    echo "[Preprocess] Processing $(RAW_H5AD)"; \
+	    $(PYTHON) scripts/preprocess_data.py --config $(CONFIG); \
+	elif [ -z "$(RAW_H5AD)" ]; then \
+	    echo "Error: No preprocess.raw_h5ad_path specified in $(CONFIG)"; \
+	    exit 1; \
+	else \
+	    echo "Error: Raw h5ad not found: $(RAW_H5AD)"; \
+	    exit 1; \
+	fi
 
 # Explore h5ad structure (run before filling in pipeline.yaml)
 explore: check-inputs
@@ -249,6 +274,7 @@ help:
 	@echo ""
 	@echo "Targets:"
 	@echo "  setup          Install deps, pull Docker image from Hub, create directories"
+	@echo "  preprocess     Preprocess raw h5ad file (QC filtering, normalization, HVG selection)"
 	@echo "  explore        Inspect h5ad file structure (cell types, metadata columns)"
 	@echo "  all            Run full pipeline (default: config/pipeline.yaml)"
 	@echo "  demo           Run pipeline on the included demo dataset"
@@ -260,6 +286,7 @@ help:
 	@echo ""
 	@echo "Usage:"
 	@echo "  make setup                   # First-time setup (pulls from Docker Hub)"
+	@echo "  make preprocess              # Preprocess raw data before running pipeline"
 	@echo "  make explore                 # Inspect your data (do this first!)"
 	@echo "  make all                     # Run full pipeline"
 	@echo "  make demo                    # Test on demo dataset"

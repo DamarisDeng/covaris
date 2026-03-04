@@ -94,3 +94,8 @@ make clean                   # Remove generated files for current project
 
 later:
 - write some document, or some skill / agent / MCP for AI to do the analysis
+
+For this pipeline:
+- for donor adata (h5ad) file, merge meta.csv back to adata.obs region on sample_id. Make sample_id the index of adata.obs
+- Remove non-hvg in the preprocessed h5ad file
+- drop the columns and remove the flags in adata.var used for preprocessing.

@@ -4,16 +4,22 @@
 # SETUP:
 # 1. Copy this file: cp config/pipeline.yaml.template config/pipeline.yaml
 # 2. Fill in project_name and input paths below
-# 3. Run: make explore  (to see available cell types and metadata columns)
-# 4. Fill in analysis and covariate sections based on explore output
-# 5. Run: make all
+# 3. Run: make preprocess  (to create preprocessed h5ad from raw data)
+# 4. Run: make explore  (to see available cell types and metadata columns)
+# 5. Fill in analysis and covariate sections based on explore output
+# 6. Run: make all
 
 # Project name — used to create data/<project_name>/ and results/<project_name>/
 project_name: follicular_lymphoma
 
+# Preprocessing settings
+preprocess:
+  raw_h5ad_path: raw_data/follicular_lymphoma/follicular_lymphoma.h5ad
+  n_hvg: 2000
+
 # Input data (raw files live in raw_data/, outside of data/)
 input:
-  h5ad_path: raw_data/follicular_lymphoma/follicular_lymphoma.h5ad
+  h5ad_path: raw_data/follicular_lymphoma/follicular_lymphoma_preprocessed.h5ad
 
 # Cell type analysis
 # IMPORTANT: Run `make explore` first to see available cell types and metadata columns

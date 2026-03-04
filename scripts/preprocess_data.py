@@ -10,8 +10,9 @@ Steps:
 2. Calculate QC metrics (mitochondrial content, gene counts, UMI counts)
 3. Apply QC filters
 4. Normalize (CPM 10k + log1p)
-5. Select highly variable genes (HVGs)
-6. Save preprocessed data
+5. Select highly variable genes (HVGs) and filter to HVGs only
+6. Clean up preprocessing columns
+7. Save preprocessed data
 
 Usage:
     python scripts/preprocess_data.py \\
@@ -21,12 +22,18 @@ Usage:
         --min-genes 200 \\
         --max-genes 6000 \\
         --n-hvg 2000
+
+    # Keep all genes (mark HVGs but don't filter)
+    python scripts/preprocess_data.py \\
+        --input raw.h5ad --output preprocessed.h5ad \\
+        --keep-all-genes
 """
 import argparse
 from pathlib import Path
 
 import numpy as np
 import scanpy as sc
+import yaml
 
 
 def calculate_qc_metrics(adata: sc.AnnData) -> sc.AnnData:
@@ -55,6 +62,7 @@ def apply_qc_filters(
     max_genes: int,
     min_umis: int = None,
     max_umis: int = None,
+    verbose: bool = True,
 ) -> sc.AnnData:
     """Apply QC filters to remove low-quality cells.
 
@@ -65,57 +73,52 @@ def apply_qc_filters(
         max_genes: Maximum number of genes detected per cell (potential doublets)
         min_umis: Minimum number of UMIs per cell (optional)
         max_umis: Maximum number of UMIs per cell (optional)
+        verbose: If True, print minimal progress messages
 
     Returns:
         Filtered AnnData object
     """
-    print(f"\n[QC Filtering] Initial: {adata.n_obs:,} cells x {adata.n_vars:,} genes")
-
-    # Print QC stats before filtering
-    if 'pct_counts_mt' in adata.obs:
-        mt_median = adata.obs['pct_counts_mt'].median()
-        print(f"  Mitochondrial % (median): {mt_median:.2f}")
-    if 'n_genes_by_counts' in adata.obs:
-        gene_median = adata.obs['n_genes_by_counts'].median()
-        print(f"  Genes per cell (median): {gene_median:.0f}")
+    if verbose:
+        print(f"  {adata.n_obs:,} cells × {adata.n_vars:,} genes")
 
     # Build filter mask
     filter_mask = np.ones(adata.n_obs, dtype=bool)
+    n_removed = 0
 
     # Mitochondrial filter
     if 'pct_counts_mt' in adata.obs:
         mt_fail = adata.obs['pct_counts_mt'] > mt_threshold
         filter_mask &= ~mt_fail
-        print(f"  MT > {mt_threshold}%: {mt_fail.sum():,} cells removed")
+        n_removed += mt_fail.sum()
 
     # Gene count filters
     if 'n_genes_by_counts' in adata.obs:
         min_genes_fail = adata.obs['n_genes_by_counts'] < min_genes
         filter_mask &= ~min_genes_fail
-        print(f"  Genes < {min_genes}: {min_genes_fail.sum():,} cells removed")
+        n_removed += min_genes_fail.sum()
 
         if max_genes is not None:
             max_genes_fail = adata.obs['n_genes_by_counts'] > max_genes
             filter_mask &= ~max_genes_fail
-            print(f"  Genes > {max_genes}: {max_genes_fail.sum():,} cells removed")
+            n_removed += max_genes_fail.sum()
 
     # UMI filters (optional)
     if min_umis is not None and 'total_counts' in adata.obs:
         min_umi_fail = adata.obs['total_counts'] < min_umis
         filter_mask &= ~min_umi_fail
-        print(f"  UMIs < {min_umis}: {min_umi_fail.sum():,} cells removed")
+        n_removed += min_umi_fail.sum()
 
     if max_umis is not None and 'total_counts' in adata.obs:
         max_umi_fail = adata.obs['total_counts'] > max_umis
         filter_mask &= ~max_umi_fail
-        print(f"  UMIs > {max_umis}: {max_umi_fail.sum():,} cells removed")
+        n_removed += max_umi_fail.sum()
 
     # Apply filter
-    n_removed = (~filter_mask).sum()
     adata_filtered = adata[filter_mask].copy()
 
-    print(f"  Total cells removed: {n_removed:,}")
-    print(f"  Remaining: {adata_filtered.n_obs:,} cells x {adata_filtered.n_vars:,} genes")
+    if verbose:
+        print(f"  QC filtering: {n_removed} cells removed")
+        print(f"  {adata_filtered.n_obs:,} cells × {adata_filtered.n_vars:,} genes")
 
     return adata_filtered
 
@@ -124,6 +127,7 @@ def normalize_data(
     adata: sc.AnnData,
     target_sum: int = 10000,
     log_transform: bool = True,
+    verbose: bool = True,
 ) -> sc.AnnData:
     """Normalize gene expression data.
 
@@ -134,13 +138,11 @@ def normalize_data(
         adata: Input AnnData object
         target_sum: Target sum for normalization (default 10000 for CPM10k)
         log_transform: Whether to apply log1p transform
+        verbose: If True, print minimal progress messages
 
     Returns:
         Normalized AnnData object
     """
-    print(f"\n[Normalization] CPM {target_sum/1000:.0f}k" +
-          (f" + log1p" if log_transform else ""))
-
     # Store raw counts in a layer
     adata.layers['counts'] = adata.X.copy()
 
@@ -151,8 +153,9 @@ def normalize_data(
     if log_transform:
         sc.pp.log1p(adata)
 
-    print(f"  Normalized data stored in adata.X")
-    print(f"  Raw counts stored in adata.layers['counts']")
+    if verbose:
+        norm_type = f"CPM {target_sum/1000:.0f}k + log1p" if log_transform else f"CPM {target_sum/1000:.0f}k"
+        print(f"  Normalized ({norm_type})")
 
     return adata
 
@@ -162,6 +165,7 @@ def select_hvgs(
     n_top_genes: int = 2000,
     flavor: str = 'seurat_v3',
     batch: str = None,
+    verbose: bool = True,
 ) -> sc.AnnData:
     """Select highly variable genes.
 
@@ -170,16 +174,13 @@ def select_hvgs(
         n_top_genes: Number of highly variable genes to select
         flavor: Method to use ('seurat_v3', 'seurat', 'cell_ranger')
         batch: Batch variable for batch-aware HVG selection (optional)
+        verbose: If True, print minimal progress messages
 
     Returns:
         AnnData object with HVG annotation in var['highly_variable']
     """
-    print(f"\n[HVG Selection] Selecting top {n_top_genes} genes")
-    print(f"  Method: {flavor}")
-
     if flavor == 'seurat_v3' and batch is not None:
         if batch in adata.obs.columns:
-            print(f"  Batch variable: {batch}")
             sc.pp.highly_variable_genes(
                 adata,
                 n_top_genes=n_top_genes,
@@ -187,7 +188,6 @@ def select_hvgs(
                 batch_key=batch
             )
         else:
-            print(f"  Warning: batch column '{batch}' not found, using unbatched selection")
             sc.pp.highly_variable_genes(
                 adata,
                 n_top_genes=n_top_genes,
@@ -201,9 +201,60 @@ def select_hvgs(
         )
 
     n_hvg = adata.var['highly_variable'].sum()
-    print(f"  Selected: {n_hvg} highly variable genes")
+    if verbose:
+        print(f"  HVG selection: {n_hvg:,} genes")
 
     return adata
+
+
+def cleanup_var_columns(adata: sc.AnnData, keep: list = None) -> sc.AnnData:
+    """Remove preprocessing-related columns from adata.var.
+
+    Args:
+        adata: Input AnnData object
+        keep: List of column names to preserve (default: None, removes all preprocessing columns)
+
+    Returns:
+        AnnData object with cleaned var columns
+    """
+    keep = keep or []
+
+    columns_to_drop = ['mt', 'highly_variable', 'mean_counts',
+                       'dispersions', 'dispersions_norm', 'highly_variable_rank',
+                       'highly_variable_nbatches', 'highly_variable_intersection']
+
+    for col in columns_to_drop:
+        if col in adata.var.columns and col not in keep:
+            del adata.var[col]
+
+    return adata
+
+
+def load_config_from_yaml(config_path: str) -> dict:
+    """Load preprocessing settings from pipeline.yaml config.
+
+    Args:
+        config_path: Path to pipeline.yaml config file
+
+    Returns:
+        Dictionary of preprocessing parameters
+    """
+    with open(config_path) as f:
+        config = yaml.safe_load(f)
+
+    preprocess_config = config.get('preprocess', {})
+
+    return {
+        'input': preprocess_config.get('raw_h5ad_path', ''),
+        'output': preprocess_config.get('raw_h5ad_path', '').rsplit('.', 1)[0] + '_preprocessed.h5ad',
+        'mt_threshold': preprocess_config.get('mt_threshold', 20.0),
+        'min_genes': preprocess_config.get('min_genes', 200),
+        'max_genes': preprocess_config.get('max_genes', 6000),
+        'n_hvg': preprocess_config.get('n_hvg', 2000),
+        'target_sum': 10000,
+        'hvg_flavor': 'seurat_v3',
+        'keep_all_genes': False,
+    }
 
 
 def main():
@@ -212,31 +263,30 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument(
+        '--config', '-c',
+        help='Path to pipeline.yaml config file (provides defaults for all options)'
+    )
+    parser.add_argument(
         '--input', '-i',
-        required=True,
-        help='Path to input h5ad file'
+        help='Path to input h5ad file (overrides config)'
     )
     parser.add_argument(
         '--output', '-o',
-        required=True,
-        help='Path to output h5ad file'
+        help='Path to output h5ad file (overrides config)'
     )
     parser.add_argument(
         '--mt-threshold',
         type=float,
-        default=20.0,
         help='Maximum mitochondrial percentage (default: 20.0)'
     )
     parser.add_argument(
         '--min-genes',
         type=int,
-        default=200,
         help='Minimum genes per cell (default: 200)'
     )
     parser.add_argument(
         '--max-genes',
         type=int,
-        default=6000,
         help='Maximum genes per cell, potential doublets (default: 6000)'
     )
     parser.add_argument(
@@ -254,7 +304,6 @@ def main():
     parser.add_argument(
         '--n-hvg',
         type=int,
-        default=2000,
         help='Number of highly variable genes to select (default: 2000)'
     )
     parser.add_argument(
@@ -284,48 +333,46 @@ def main():
         action='store_true',
         help='Skip log transformation after normalization'
     )
+    parser.add_argument(
+        '--keep-all-genes',
+        action='store_true',
+        help='Keep all genes (mark HVGs but do not filter to HVGs only)'
+    )
+    parser.add_argument(
+        '--verbose',
+        action='store_true',
+        default=True,
+        help='Print progress messages (default: True)'
+    )
 
     args = parser.parse_args()
 
+    # Load defaults from config if provided
+    config_defaults = {}
+    if args.config:
+        config_defaults = load_config_from_yaml(args.config)
+
+    # Merge: CLI args override config defaults
+    input_path = Path(args.input or config_defaults.get('input', ''))
+    output_path = Path(args.output or config_defaults.get('output', ''))
+    mt_threshold = args.mt_threshold if args.mt_threshold is not None else config_defaults.get('mt_threshold', 20.0)
+    min_genes = args.min_genes if args.min_genes is not None else config_defaults.get('min_genes', 200)
+    max_genes = args.max_genes if args.max_genes is not None else config_defaults.get('max_genes', 6000)
+    n_hvg = args.n_hvg if args.n_hvg is not None else config_defaults.get('n_hvg', 2000)
+
     # Validate input file exists
-    input_path = Path(args.input)
     if not input_path.exists():
         raise FileNotFoundError(f"Input file not found: {input_path}")
 
     # Create output directory if needed
-    output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Print configuration
-    print("=" * 60)
-    print("Preprocessing Configuration")
-    print("=" * 60)
-    print(f"Input:  {input_path}")
-    print(f"Output: {output_path}")
-    print(f"\nQC Thresholds:")
-    print(f"  Mitochondrial %: <= {args.mt_threshold}")
-    print(f"  Genes per cell: {args.min_genes} - {args.max_genes}")
-    if args.min_umis:
-        print(f"  Min UMIs: {args.min_umis}")
-    if args.max_umis:
-        print(f"  Max UMIs: {args.max_umis}")
-    print(f"\nNormalization:")
-    if args.skip_normalization:
-        print(f"  Skipping normalization")
-    else:
-        print(f"  CPM target: {args.target_sum}")
-        print(f"  Log transform: {not args.no_log}")
-    print(f"\nHVG Selection:")
-    print(f"  Number of genes: {args.n_hvg}")
-    print(f"  Method: {args.hvg_flavor}")
-    if args.batch:
-        print(f"  Batch variable: {args.batch}")
-    print("=" * 60)
-
     # Load data
-    print(f"\n[Loading] {input_path}")
+    if args.verbose:
+        print(f"Preprocessing: {input_path.name}")
     adata = sc.read_h5ad(input_path)
-    print(f"  Loaded: {adata.n_obs:,} cells x {adata.n_vars:,} genes")
+    if args.verbose:
+        print(f"  Loading: {adata.n_obs:,} cells × {adata.n_vars:,} genes")
 
     # Step 1: Calculate QC metrics
     adata = calculate_qc_metrics(adata)
@@ -333,11 +380,12 @@ def main():
     # Step 2: Apply QC filters
     adata = apply_qc_filters(
         adata,
-        mt_threshold=args.mt_threshold,
-        min_genes=args.min_genes,
-        max_genes=args.max_genes,
+        mt_threshold=mt_threshold,
+        min_genes=min_genes,
+        max_genes=max_genes,
         min_umis=args.min_umis,
         max_umis=args.max_umis,
+        verbose=args.verbose,
     )
 
     # Step 3: Normalize
@@ -346,31 +394,36 @@ def main():
             adata,
             target_sum=args.target_sum,
             log_transform=not args.no_log,
+            verbose=args.verbose,
         )
 
     # Step 4: Select HVGs
     adata = select_hvgs(
         adata,
-        n_top_genes=args.n_hvg,
+        n_top_genes=n_hvg,
         flavor=args.hvg_flavor,
         batch=args.batch,
+        verbose=args.verbose,
     )
 
-    # Save output
-    print(f"\n[Saving] {output_path}")
-    adata.write_h5ad(output_path)
-    print(f"  Saved: {output_path}")
+    # Step 4.5: Filter to keep only HVGs (optional)
+    if not args.keep_all_genes:
+        adata = adata[:, adata.var['highly_variable']].copy()
+        if args.verbose:
+            print(f"  Filtered to HVGs only")
 
-    # Summary
-    print("\n" + "=" * 60)
-    print("Preprocessing Summary")
-    print("=" * 60)
-    print(f"Output: {output_path}")
-    print(f"Final: {adata.n_obs:,} cells x {adata.n_vars:,} genes")
-    if 'highly_variable' in adata.var.columns:
-        n_hvg = adata.var['highly_variable'].sum()
-        print(f"HVGs: {n_hvg} genes")
-    print("=" * 60)
+    # Step 4.6: Clean up preprocessing columns
+    keep_columns = ['highly_variable'] if args.keep_all_genes else None
+    adata = cleanup_var_columns(adata, keep=keep_columns)
+
+    # Save output
+    adata.write_h5ad(output_path)
+    if args.verbose:
+        print(f"  Saved: {output_path}")
+        if args.keep_all_genes:
+            print(f"  Final: {adata.n_obs:,} cells × {adata.n_vars:,} genes (all genes)")
+        else:
+            print(f"  Final: {adata.n_obs:,} cells × {adata.n_vars:,} genes (HVGs)")
 
 
 if __name__ == '__main__':
