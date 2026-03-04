@@ -19,15 +19,22 @@ make setup
 # 2. Copy and fill in the config template
 cp config/pipeline.yaml.template config/pipeline.yaml
 
-# 3. Place your h5ad file in raw_data/
-#    Then inspect it to find the right column names
+# 3. Place your raw h5ad file in raw_data/
+#    Edit config: set preprocess.raw_h5ad_path
+
+# 4. Preprocess the data (QC filtering, normalization, HVG selection)
+make preprocess
+
+# 5. Inspect the preprocessed data to find column names
 make explore
 
-# 4. Edit config/pipeline.yaml based on the explore output
+# 6. Edit config/pipeline.yaml: set analysis section
 
-# 5. Run the full pipeline
+# 7. Run the full pipeline
 make all
 ```
+
+**Already have preprocessed h5ad?** Skip step 4 and set `input.h5ad_path` directly. See [docs/ADDING_DATASETS.md](docs/ADDING_DATASETS.md) for details.
 
 Results land in `results/<project_name>/`.
 
@@ -36,11 +43,13 @@ Results land in `results/<project_name>/`.
 ### Input Files
 
 ```
-raw_data/
-├── your_data.h5ad              # Required: single-cell RNA-seq (AnnData)
-├── metadata.csv                # Optional: for covariate adjustment
-└── your_data_preprocessed.h5ad # Optional: if already QC-filtered
+raw_data/                         # Your original files go here
+├── your_study.h5ad               # Raw single-cell data (for preprocessing)
+├── metadata.csv                  # Optional: covariate metadata
+└── your_study_preprocessed.h5ad  # Optional: already QC-filtered (direct use)
 ```
+
+**Key point:** The `raw_data/` directory is for your original input files. The pipeline automatically creates processed outputs in `data/<project>/` and `results/<project>/`.
 
 H5AD must contain:
 - `.X` — gene expression matrix
@@ -87,7 +96,7 @@ make clean                   # Remove generated files for current project
 
 - [Pipeline stages](docs/PIPELINE.md) — what each stage does, inputs/outputs
 - [Adding datasets](docs/ADDING_DATASETS.md) — how to run on a new h5ad file
-- [Troubleshooting](docs/TROUBLESHOOTING.md) — common errors and fixes
+- [Troubleshooting](docs/TROUBLE.md) — common errors and fixes
 
 ## TODO
 - optimize `make explore`, too much information displaying now

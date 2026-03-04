@@ -1,5 +1,49 @@
 # Adding a New Dataset
 
+## Workflow Options
+
+### Default: Preprocess Raw Data
+
+If you have raw scRNA-seq data that needs QC filtering, use this workflow.
+
+1. Place your raw h5ad in `raw_data/`
+2. Add preprocessing section to config:
+
+```yaml
+preprocess:
+  raw_h5ad_path: raw_data/my_data_raw.h5ad
+  n_hvg: 2000  # Number of highly variable genes to select
+
+input:
+  h5ad_path: raw_data/my_data_preprocessed.h5ad  # Output of preprocessing
+  metadata_path: raw_data/metadata.csv           # Optional
+```
+
+3. Run preprocessing:
+```bash
+make preprocess
+```
+
+This creates a QC-filtered, normalized h5ad with:
+- Dead cells removed (high mitochondrial gene content)
+- Doublets removed (scrublet)
+- Log-normalization
+- Highly variable gene selection
+
+### Alternative: Use Preprocessed Data
+
+If your h5ad is already QC-filtered and normalized, skip preprocessing:
+
+```yaml
+# Omit preprocess section entirely
+
+input:
+  h5ad_path: raw_data/my_data_ready.h5ad
+  metadata_path: raw_data/metadata.csv
+```
+
+---
+
 ## h5ad Requirements
 
 Your `.h5ad` file must have two columns in `adata.obs`:
@@ -18,7 +62,7 @@ Minimum recommended donors: **≥10** (pairwise similarity requires multiple don
 ### 1. Place files in `raw_data/`
 
 ```bash
-cp /path/to/your_data.h5ad raw_data/
+cp /path/to/your_data_raw.h5ad raw_data/
 cp /path/to/metadata.csv  raw_data/   # optional, needed for covariate adjustment
 ```
 
@@ -28,18 +72,30 @@ cp /path/to/metadata.csv  raw_data/   # optional, needed for covariate adjustmen
 cp config/pipeline.yaml.template config/pipeline.yaml
 ```
 
-### 3. Set `project_name` and input paths
+### 3. Set `project_name`, preprocessing, and input paths
 
 Edit `config/pipeline.yaml`:
 ```yaml
 project_name: my_study   # used for data/my_study/ and results/my_study/
 
+preprocess:
+  raw_h5ad_path: raw_data/your_data_raw.h5ad
+  n_hvg: 2000
+
 input:
-  h5ad_path: raw_data/your_data.h5ad
+  h5ad_path: raw_data/your_data_preprocessed.h5ad  # Output of preprocessing
   metadata_path: raw_data/metadata.csv
 ```
 
-### 4. Inspect the data
+### 4. Run preprocessing
+
+```bash
+make preprocess
+```
+
+This creates `raw_data/your_data_preprocessed.h5ad` with QC-filtered, normalized data.
+
+### 5. Inspect the preprocessed data
 
 ```bash
 make explore
@@ -49,7 +105,7 @@ This prints all `obs` columns with their types and unique values. Look for:
 - **Cell type column** — an object-dtype column with multiple cell type names
 - **Donor ID column** — a column with one ID per donor
 
-### 5. Fill in the analysis section
+### 6. Fill in the analysis section
 
 ```yaml
 analysis:
@@ -58,7 +114,7 @@ analysis:
   donor_id_col: sample_id             # column name from make explore output
 ```
 
-### 6. (Optional) Configure covariate adjustment
+### 7. (Optional) Configure covariate adjustment
 
 If you have metadata with confounders to regress out:
 ```yaml
@@ -74,7 +130,7 @@ covariate_adjustment:
 
 **To skip covariate adjustment entirely**, delete the `covariate_adjustment` section.
 
-### 7. Run the pipeline
+### 8. Run the pipeline
 
 ```bash
 make all

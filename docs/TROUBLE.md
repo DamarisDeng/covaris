@@ -1,5 +1,45 @@
 # Troubleshooting
 
+## Preprocessing Issues
+
+### "preprocess.raw_h5ad_path not specified"
+
+The config is missing the preprocessing section. Add to `pipeline.yaml`:
+
+```yaml
+preprocess:
+  raw_h5ad_path: raw_data/my_data_raw.h5ad
+  n_hvg: 2000
+```
+
+### "Raw h5ad not found"
+
+Check that:
+1. File path is relative to repository root (not absolute path)
+2. File exists in `raw_data/` directory
+3. You're running `make` from the repository root
+
+```bash
+# Correct (relative to repo root)
+preprocess:
+  raw_h5ad_path: raw_data/my_data.h5ad
+
+# Wrong (absolute path)
+preprocess:
+  raw_h5ad_path: /Users/name/Downloads/my_data.h5ad
+```
+
+### Preprocessing is slow
+
+Preprocessing time depends on cell count:
+- 10K cells: ~1-2 minutes
+- 100K cells: ~5-10 minutes
+- 500K+ cells: may take 30+ minutes
+
+For large datasets, consider preprocessing externally (e.g., Cell Ranger) and use Option B (already preprocessed data).
+
+---
+
 ## "No module named covaris"
 
 The virtual environment is not active or dependencies were not installed.
@@ -102,6 +142,8 @@ cp config/pipeline.yaml.template config/pipeline.yaml
 # fill in the required fields, then:
 make all
 ```
+
+**Note:** `.makevars.*` files are auto-generated from your YAML config — do not edit them manually. They are regenerated whenever the config changes.
 
 ---
 

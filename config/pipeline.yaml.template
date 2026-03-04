@@ -3,18 +3,38 @@
 #
 # SETUP:
 # 1. Copy this file: cp config/pipeline.yaml.template config/pipeline.yaml
-# 2. Fill in project_name and input paths below
-# 3. Run: make explore  (to see available cell types and metadata columns)
-# 4. Fill in analysis and covariate sections based on explore output
-# 5. Run: make all
+# 2. Set project_name and input paths below
+# 3. Run: make preprocess  (if starting from raw data)
+# 4. Run: make explore      (to see available cell types and metadata columns)
+# 5. Fill in analysis section based on explore output
+# 6. Run: make all
 
 # Project name — used to create data/<project_name>/ and results/<project_name>/
 project_name: my_project
 
-# Input data (raw files live in raw_data/, outside of data/)
+# ──────────────────────────────────────────────
+# Preprocessing (for raw h5ad files)
+# ──────────────────────────────────────────────
+# Uncomment if starting from raw scRNA-seq data:
+
+preprocess:
+  raw_h5ad_path: raw_data/YOUR_RAW_FILE.h5ad
+  n_hvg: 2000  # Number of highly variable genes to select
+
+# ──────────────────────────────────────────────
+# Input files
+# ──────────────────────────────────────────────
 input:
-  h5ad_path: raw_data/YOUR_FILE.h5ad
-  metadata_path: raw_data/metadata.csv  # optional; required if covariate_adjustment is specified
+  h5ad_path: raw_data/YOUR_FILE.h5ad              # Preprocessed file (output of make preprocess)
+  metadata_path: raw_data/metadata.csv            # Optional; required if covariate_adjustment is specified
+
+# ──────────────────────────────────────────────
+# Alternative: Already have preprocessed h5ad?
+# ──────────────────────────────────────────────
+# If your h5ad is already QC-filtered and normalized:
+# 1. Skip the preprocess section above
+# 2. Point h5ad_path directly to your ready-to-use file
+# 3. Skip 'make preprocess' and run 'make explore' directly
 
 # Cell type analysis
 # IMPORTANT: Run `make explore` first to see available cell types and metadata columns
