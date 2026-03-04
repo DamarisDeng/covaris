@@ -1,35 +1,105 @@
-# Force all stages to always run (so status messages print)
-# Each stage checks if its output exists and skips if up-to-date
-FORCE:
-
-.PHONY: help setup clean clean-results all demo docker-build docker-pull explore visualize check-inputs preprocess
+# Covaris Pipeline Makefile
+# Uses proper dependency tracking for incremental builds
 
 # Configuration
 CONFIG  ?= config/pipeline.yaml
 PYTHON  ?= uv run python
 
-CELLTYPE := $(shell uv run python -c "import yaml; print(yaml.safe_load(open('$(CONFIG)'))['analysis']['cell_type'])" 2>/dev/null)
-PROJECT  := $(shell uv run python -c "import yaml; print(yaml.safe_load(open('$(CONFIG)'))['project_name'])" 2>/dev/null)
+# Delete targets if their recipe fails (prevents incomplete outputs)
+.DELETE_ON_ERROR:
 
-# Input file paths from config (for prerequisite checks)
-H5AD_PATH     := $(shell uv run python -c "import yaml; print(yaml.safe_load(open('$(CONFIG)'))['input']['h5ad_path'])" 2>/dev/null)
-METADATA_PATH := $(shell uv run python -c "import yaml, sys; d=yaml.safe_load(open('$(CONFIG)')); print(d['input'].get('metadata_path', ''))" 2>/dev/null)
+# ──────────────────────────────────────────────
+# Variable Caching from Config
+# ──────────────────────────────────────────────
+# Use basename only (no slashes) for makevars filename
+CONFIG_STEM := $(basename $(notdir $(CONFIG)))
+MAKEVARS_FILE := .makevars.$(CONFIG_STEM)
 
-# Preprocessing paths from config
-RAW_H5AD      := $(shell uv run python -c "import yaml; d=yaml.safe_load(open('$(CONFIG)')); print(d.get('preprocess', {}).get('raw_h5ad_path', ''))" 2>/dev/null)
-PREPROC_H5AD  := $(shell uv run python -c "import yaml; d=yaml.safe_load(open('$(CONFIG)')); d.get('preprocess', {}).setdefault('raw_h5ad_path', ''); raw = d['preprocess']['raw_h5ad_path']; print(raw.rsplit('.',1)[0] + '_preprocessed.h5ad')" 2>/dev/null)
+# Include generated variables (regenerated if CONFIG or helper script changes)
+$(MAKEVARS_FILE): $(CONFIG) scripts/print_make_vars.py
+	@echo "Regenerating makevars from $(CONFIG)..."
+	@$(PYTHON) scripts/print_make_vars.py --config $(CONFIG) > $@
 
-# Check if covariate adjustment is enabled (to determine if metadata is required)
-HAS_COVARIATE := $(shell uv run python -c "import yaml; print('covariate_adjustment' in yaml.safe_load(open('$(CONFIG)')))" 2>/dev/null)
+-include $(MAKEVARS_FILE)
 
 # Output paths (derived from config)
 PROCESSED := data/$(PROJECT)
 RESULTS   := results/$(PROJECT)
 
+# Conditional adjusted matrix: use matrix.csv directly if no covariate adjustment
+ifeq ($(HAS_COVARIATE),True)
+ADJUSTED_MATRIX := $(RESULTS)/$(CELLTYPE)_adjusted.csv
+else
+ADJUSTED_MATRIX := $(RESULTS)/$(CELLTYPE)_matrix.csv
+endif
+
 # ──────────────────────────────────────────────
+# Directory Creation Rules
+# ──────────────────────────────────────────────
+# These are order-only prerequisites (| syntax) - don't trigger rebuild when timestamps change
+$(PROCESSED) $(RESULTS):
+	@mkdir -p $@
+
+# ──────────────────────────────────────────────
+# Pipeline Stage Rules
+# ──────────────────────────────────────────────
+
+# Stage 1: Load and subset data (depends on CONFIG and H5AD_PATH)
+$(PROCESSED)/$(CELLTYPE)_subset.h5ad: $(CONFIG) $(H5AD_PATH) | $(PROCESSED)
+	@echo "[Stage 1] Load and subset data -> $@"
+	$(PYTHON) src/pipeline/01_load_and_subset.py --config $(CONFIG)
+	@test -f $@
+
+# Stage 2: Compute pairwise similarity (depends on Stage 1 output)
+$(RESULTS)/$(CELLTYPE)_measures.csv: $(PROCESSED)/$(CELLTYPE)_subset.h5ad | $(RESULTS)
+	@echo "[Stage 2] Computing pairwise similarity -> $@"
+	$(PYTHON) src/pipeline/02_compute_similarity.py --config $(CONFIG)
+	@test -f $@
+
+# Stage 3: Symmetrize similarity matrix (depends on Stage 2 output)
+$(RESULTS)/$(CELLTYPE)_matrix.csv: $(RESULTS)/$(CELLTYPE)_measures.csv | $(RESULTS)
+	@echo "[Stage 3] Symmetrizing similarity matrix -> $@"
+	$(PYTHON) src/pipeline/03_symmetrize_matrix.py --config $(CONFIG)
+	@test -f $@
+
+# Stage 4: Adjust for covariates (conditional - only runs if HAS_COVARIATE is True)
+ifeq ($(HAS_COVARIATE),True)
+$(RESULTS)/$(CELLTYPE)_adjusted.csv: $(RESULTS)/$(CELLTYPE)_matrix.csv $(METADATA_PATH) | $(RESULTS)
+	@echo "[Stage 4] Adjusting for covariates -> $@"
+	$(PYTHON) src/pipeline/04_adjust_covariates.py --config $(CONFIG)
+	@test -f $@
+endif
+
+# Stage 5: Create donor-level AnnData (depends on Stage 1 and ADJUSTED_MATRIX)
+$(PROCESSED)/$(CELLTYPE)_donor.h5ad: $(PROCESSED)/$(CELLTYPE)_subset.h5ad $(ADJUSTED_MATRIX) | $(PROCESSED)
+	@echo "[Stage 5] Creating donor-level AnnData -> $@"
+	$(PYTHON) src/pipeline/05_create_donor_adata.py --config $(CONFIG)
+	@test -f $@
+
+# Stage 6: Rank genes by KL divergence correlation (depends on Stage 1 and ADJUSTED_MATRIX)
+$(RESULTS)/$(CELLTYPE)_gene_correlations.csv: $(PROCESSED)/$(CELLTYPE)_subset.h5ad $(ADJUSTED_MATRIX) | $(RESULTS)
+	@echo "[Stage 6] Ranking genes by KL divergence correlation -> $@"
+	$(PYTHON) src/pipeline/06_rank_genes.py --config $(CONFIG)
+	@test -f $@
+
+# Stage 7: Fit MorphoGAM trajectory (depends on Stage 5 output)
+$(RESULTS)/$(CELLTYPE)_trajectory.csv: $(PROCESSED)/$(CELLTYPE)_donor.h5ad | $(RESULTS)
+	@echo "[Stage 7] Fitting MorphoGAM trajectory -> $@"
+	$(PYTHON) src/pipeline/07_fit_trajectory.py --config $(CONFIG)
+	@test -f $@
+
+# Stage 8: Visualize top genes (depends on Stage 5, Stage 6, Stage 7 outputs)
+$(RESULTS)/$(CELLTYPE)_top_genes_trajectory.png: $(PROCESSED)/$(CELLTYPE)_donor.h5ad $(RESULTS)/$(CELLTYPE)_gene_correlations.csv $(RESULTS)/$(CELLTYPE)_trajectory.csv | $(RESULTS)
+	@echo "[Stage 8] Visualizing top genes -> $@"
+	$(PYTHON) src/pipeline/08_visualize_genes.py --config $(CONFIG)
+	@test -f $@
+
+# ──────────────────────────────────────────────
+# Main Targets
+# ──────────────────────────────────────────────
+
 # Default target
-# ──────────────────────────────────────────────
-all: check-inputs
+all: check-preproc
 	@echo "========================================"
 	@echo "Covaris Pipeline"
 	@echo "  Config: $(CONFIG)"
@@ -38,86 +108,7 @@ all: check-inputs
 	@echo "========================================"
 	@$(MAKE) visualize
 
-# ──────────────────────────────────────────────
-# Stage 1: Load and subset
-# ──────────────────────────────────────────────
-$(PROCESSED)/$(CELLTYPE)_subset.h5ad: $(CONFIG) FORCE
-	@if [ -f $@ ]; then \
-	    echo "[Stage 1] Up to date: $@"; \
-	else \
-	    echo "[Stage 1] Load and subset data → $@"; \
-	    $(PYTHON) src/pipeline/01_load_and_subset.py --config $(CONFIG); \
-	fi
-
-# ──────────────────────────────────────────────
-# Stage 2: Compute similarity
-# ──────────────────────────────────────────────
-$(RESULTS)/$(CELLTYPE)_measures.csv: $(PROCESSED)/$(CELLTYPE)_subset.h5ad FORCE
-	@if [ -f $@ ]; then \
-	    echo "[Stage 2] Up to date: $@"; \
-	else \
-	    echo "[Stage 2] Computing pairwise similarity → $@"; \
-	    $(PYTHON) src/pipeline/02_compute_similarity.py --config $(CONFIG); \
-	fi
-
-# ──────────────────────────────────────────────
-# Stage 3: Symmetrize
-# ──────────────────────────────────────────────
-$(RESULTS)/$(CELLTYPE)_matrix.csv: $(RESULTS)/$(CELLTYPE)_measures.csv FORCE
-	@if [ -f $@ ]; then \
-	    echo "[Stage 3] Up to date: $@"; \
-	else \
-	    echo "[Stage 3] Symmetrizing similarity matrix → $@"; \
-	    $(PYTHON) src/pipeline/03_symmetrize_matrix.py --config $(CONFIG); \
-	fi
-
-# ──────────────────────────────────────────────
-# Stage 4: Adjust covariates
-# ──────────────────────────────────────────────
-$(RESULTS)/$(CELLTYPE)_adjusted.csv: $(RESULTS)/$(CELLTYPE)_matrix.csv FORCE
-	@if [ -f $@ ]; then \
-	    echo "[Stage 4] Up to date: $@"; \
-	else \
-	    echo "[Stage 4] Adjusting for covariates → $@"; \
-	    $(PYTHON) src/pipeline/04_adjust_covariates.py --config $(CONFIG); \
-	fi
-
-# ──────────────────────────────────────────────
-# Stage 5: Create donor AnnData
-# ──────────────────────────────────────────────
-$(PROCESSED)/$(CELLTYPE)_donor.h5ad: $(PROCESSED)/$(CELLTYPE)_subset.h5ad $(RESULTS)/$(CELLTYPE)_adjusted.csv FORCE
-	@if [ -f $@ ]; then \
-	    echo "[Stage 5] Up to date: $@"; \
-	else \
-	    echo "[Stage 5] Creating donor-level AnnData → $@"; \
-	    $(PYTHON) src/pipeline/05_create_donor_adata.py --config $(CONFIG); \
-	fi
-
-# ──────────────────────────────────────────────
-# Stage 6: Rank genes
-# ──────────────────────────────────────────────
-$(RESULTS)/$(CELLTYPE)_gene_correlations.csv: $(PROCESSED)/$(CELLTYPE)_subset.h5ad $(RESULTS)/$(CELLTYPE)_adjusted.csv FORCE
-	@if [ -f $@ ]; then \
-	    echo "[Stage 6] Up to date: $@"; \
-	else \
-	    echo "[Stage 6] Ranking genes by KL divergence correlation → $@"; \
-	    $(PYTHON) src/pipeline/06_rank_genes.py --config $(CONFIG); \
-	fi
-
-# ──────────────────────────────────────────────
-# Stage 7: Fit trajectory
-# ──────────────────────────────────────────────
-$(RESULTS)/$(CELLTYPE)_trajectory.csv: $(PROCESSED)/$(CELLTYPE)_donor.h5ad FORCE
-	@if [ -f $@ ]; then \
-	    echo "[Stage 7] Up to date: $@"; \
-	else \
-	    echo "[Stage 7] Fitting MorphoGAM trajectory → $@"; \
-	    $(PYTHON) src/pipeline/07_fit_trajectory.py --config $(CONFIG); \
-	fi
-
-# ──────────────────────────────────────────────
-# Stage 8: Visualize
-# ──────────────────────────────────────────────
+# Visualize target (final stage)
 visualize: $(RESULTS)/$(CELLTYPE)_top_genes_trajectory.png
 	@echo ""
 	@echo "========================================"
@@ -126,25 +117,19 @@ visualize: $(RESULTS)/$(CELLTYPE)_top_genes_trajectory.png
 	@echo "  Plot: $(RESULTS)/$(CELLTYPE)_top_genes_trajectory.png"
 	@echo "========================================"
 
-$(RESULTS)/$(CELLTYPE)_top_genes_trajectory.png: $(PROCESSED)/$(CELLTYPE)_donor.h5ad $(RESULTS)/$(CELLTYPE)_gene_correlations.csv $(RESULTS)/$(CELLTYPE)_trajectory.csv FORCE
-	@if [ -f $@ ]; then \
-	    echo "[Stage 8] Up to date: $@"; \
-	else \
-	    echo "[Stage 8] Visualizing top genes → $@"; \
-	    $(PYTHON) src/pipeline/08_visualize_genes.py --config $(CONFIG); \
-	fi
-
 # ──────────────────────────────────────────────
-# Convenience targets
+# Convenience Targets
 # ──────────────────────────────────────────────
 
 # Run on demo dataset
-demo: check-inputs
+demo: check-preproc
 	@echo "Running pipeline on DEMO dataset..."
 	@echo ""
 	$(MAKE) all CONFIG=config/pipeline.demo.yaml
 
-# Build MorphoGAM Docker image (repo root is build context for docker/run_morphogam.R)
+# ──────────────────────────────────────────────
+# Docker Targets
+# ──────────────────────────────────────────────
 DOCKER_IMAGE := morphogam-trajectory:latest
 DOCKER_HUB_IMAGE := damarisdeng/morphogam-trajectory:latest
 
@@ -156,7 +141,6 @@ docker-build:
 		docker build -f docker/Dockerfile.morphogam -t $(DOCKER_IMAGE) .; \
 	fi
 
-# Pull from Docker Hub (only if not already present locally)
 docker-pull:
 	@if docker image inspect $(DOCKER_IMAGE) >/dev/null 2>&1; then \
 		echo "Image $(DOCKER_IMAGE) already exists locally. Skipping pull."; \
@@ -167,7 +151,10 @@ docker-pull:
 		echo "Image pulled and tagged as $(DOCKER_IMAGE)"; \
 	fi
 
-# First-time setup
+# ──────────────────────────────────────────────
+# Setup and Initialization
+# ──────────────────────────────────────────────
+
 setup: docker-pull
 	@echo "Installing Python dependencies..."
 	uv sync
@@ -186,11 +173,28 @@ setup: docker-pull
 	@echo "See docs/ADDING_DATASETS.md for detailed instructions."
 	@echo "========================================"
 
-# Validate input files exist before running pipeline
-check-inputs:
+# ──────────────────────────────────────────────
+# Input Validation
+# ──────────────────────────────────────────────
+
+# Check raw input exists (for preprocessing/explore)
+check-raw:
+	@if [ -n "$(RAW_H5AD)" ] && [ ! -f "$(RAW_H5AD)" ]; then \
+		echo "Error: Raw h5ad file not found:"; \
+		echo "  Expected: $(RAW_H5AD)"; \
+		exit 1; \
+	fi
+	@if [ -z "$(RAW_H5AD)" ] && [ ! -f "$(H5AD_PATH)" ]; then \
+		echo "Error: No valid input file found."; \
+		echo "  Set preprocess.raw_h5ad_path or input.h5ad_path in $(CONFIG)"; \
+		exit 1; \
+	fi
+
+# Check preprocessed h5ad exists (for pipeline stages)
+check-preproc:
 	@if [ ! -f "$(H5AD_PATH)" ]; then \
 		if [ -n "$(RAW_H5AD)" ] && [ -f "$(RAW_H5AD)" ]; then \
-			echo "Note: Preprocessed file not found: $(H5AD_PATH)"; \
+			echo "Error: Preprocessed file not found: $(H5AD_PATH)"; \
 			echo "  Raw file exists: $(RAW_H5AD)"; \
 			echo ""; \
 			echo "Run 'make preprocess' to create the preprocessed file."; \
@@ -216,6 +220,13 @@ check-inputs:
 	fi
 	@echo "Input files validated."
 
+# Legacy check-inputs for backward compatibility (alias to check-preproc)
+check-inputs: check-preproc
+
+# ──────────────────────────────────────────────
+# Preprocessing and Exploration
+# ──────────────────────────────────────────────
+
 # Preprocess raw h5ad file
 preprocess: $(CONFIG)
 	@if [ -n "$(RAW_H5AD)" ] && [ -f "$(RAW_H5AD)" ]; then \
@@ -230,14 +241,31 @@ preprocess: $(CONFIG)
 	fi
 
 # Explore h5ad structure (run before filling in pipeline.yaml)
-explore: check-inputs
+explore: check-raw
 	$(PYTHON) src/pipeline/00_explore_data.py --config $(CONFIG)
 
+# ──────────────────────────────────────────────
+# Cleaning and Safety Guards
+# ──────────────────────────────────────────────
+
+# Guard function: error if PROJECT is empty or contains dangerous patterns
+guard-clean:
+	@if [ -z "$(PROJECT)" ] || [ "$(PROJECT)" = "None" ]; then \
+		echo "Error: Cannot clean - PROJECT is empty or invalid. Check your config file."; \
+		exit 1; \
+	fi
+	@case "$(PROJECT)" in \
+		*/*|*\.\.*) \
+			echo "Error: Unsafe PROJECT value: '$(PROJECT)' (contains / or ..)"; \
+			exit 1; \
+			;; \
+	esac
+
 # Remove all generated files for the current project
-clean:
+clean: guard-clean
 	@echo "This will DELETE:"
-	@echo "  - data/$(PROJECT)/*"
-	@echo "  - results/$(PROJECT)/*"
+	@echo "  - data/$(PROJECT)/"
+	@echo "  - results/$(PROJECT)/"
 	@echo "  - All __pycache__ directories"
 	@echo "  - All .pyc files"
 	@echo ""
@@ -247,15 +275,15 @@ clean:
 		exit 1; \
 	fi
 	@echo "Cleaning all generated files for project '$(PROJECT)'..."
-	rm -rf data/$(PROJECT)/* results/$(PROJECT)/*
+	rm -rf -- "$(PROCESSED)" "$(RESULTS)"
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 	find . -type f -name "*.pyc" -delete 2>/dev/null || true
 	@echo "Clean complete."
 
 # Remove only results (keep processed h5ad files)
-clean-results:
+clean-results: guard-clean
 	@echo "This will DELETE:"
-	@echo "  - results/$(PROJECT)/*"
+	@echo "  - results/$(PROJECT)/"
 	@echo ""
 	@read -p "Are you sure? [y/N] " confirm; \
 	if [ "$$confirm" != "y" ] && [ "$$confirm" != "Y" ]; then \
@@ -263,12 +291,14 @@ clean-results:
 		exit 1; \
 	fi
 	@echo "Cleaning results for project '$(PROJECT)'..."
-	rm -rf results/$(PROJECT)/*
+	rm -rf -- "$(RESULTS)"
 	@echo "Clean complete."
 
 # ──────────────────────────────────────────────
 # Help
 # ──────────────────────────────────────────────
+.PHONY: help setup clean clean-results all demo docker-build docker-pull explore visualize check-inputs check-raw check-preproc preprocess guard-clean
+
 help:
 	@echo "Covaris Pipeline"
 	@echo ""
