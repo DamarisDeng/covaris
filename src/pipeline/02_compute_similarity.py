@@ -6,7 +6,7 @@ Compute pairwise shape conformity measures between all donors.
 Supports resumability: already-computed pairs are loaded from disk and skipped.
 
 Inputs:  data/{project}/{celltype}_subset.h5ad
-Outputs: results/{project}/{celltype}_measures.csv
+Outputs: results/{project}/{celltype}/{celltype}_measures.csv
 Config:  analysis.cell_type
 """
 import argparse
@@ -20,6 +20,7 @@ from tqdm import tqdm
 
 from covaris.calculate_metrics import shape_conformity_measure
 from covaris.config import get_cell_type
+from src.pipeline._paths import get_results_dir, get_processed_dir
 
 
 def main():
@@ -31,12 +32,11 @@ def main():
         config = yaml.safe_load(f)
 
     project = config['project_name']
-    processed_dir = Path('data') / project
-    results_dir = Path('results') / project
+    cell_type = get_cell_type(config)
+    processed_dir = get_processed_dir(project)
+    results_dir = get_results_dir(project, cell_type)
     processed_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
-
-    cell_type = get_cell_type(config)
     subset_path = processed_dir / f"{cell_type}_subset.h5ad"
     out_path = results_dir / f"{cell_type}_measures.csv"
 

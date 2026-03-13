@@ -24,7 +24,7 @@ input:
 # Cell type analysis
 # IMPORTANT: Run `make explore` first to see available cell types and metadata columns
 analysis:
-  # cell_type: null  # Value from celltype_col to subset (quoted string with space)
+  cell_type: malignant cells  # Value from celltype_col to subset (quoted string with space)
   celltype_col: cell_type    # Column in adata.obs containing cell type labels
   donor_id_col: donor_id     # Column in adata.obs containing donor identifiers
 

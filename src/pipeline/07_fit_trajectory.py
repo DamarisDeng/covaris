@@ -6,7 +6,7 @@ Fit trajectory using MorphoGAM via Docker.
 Requires Docker with the morphogam-trajectory:latest image available.
 
 Inputs:  data/{project}/{celltype}_donor.h5ad
-Outputs: results/{project}/{celltype}_trajectory.csv
+Outputs: results/{project}/{celltype}/{celltype}_trajectory.csv
 Config:  analysis.cell_type
 """
 import argparse
@@ -19,6 +19,7 @@ import scanpy as sc
 
 from covaris.trajectory import fit_trajectory_from_pca, _check_docker_available
 from covaris.config import get_cell_type
+from src.pipeline._paths import get_results_dir, get_processed_dir
 
 DOCKER_IMAGE = 'morphogam-trajectory:latest'
 
@@ -32,12 +33,12 @@ def main():
         config = yaml.safe_load(f)
 
     project = config['project_name']
-    processed_dir = Path('data') / project
-    results_dir = Path('results') / project
+    cell_type = get_cell_type(config)
+    processed_dir = get_processed_dir(project)
+    results_dir = get_results_dir(project, cell_type)
     processed_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
 
-    cell_type = get_cell_type(config)
     donor_path = processed_dir / f"{cell_type}_donor.h5ad"
     out_path = results_dir / f"{cell_type}_trajectory.csv"
 

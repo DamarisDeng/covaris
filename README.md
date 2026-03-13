@@ -63,12 +63,13 @@ data/{project}/
 └── {celltype}_donor.h5ad       # Donor-level aggregated data
 
 results/{project}/
-├── {celltype}_measures.csv           # Pairwise similarity scores
-├── {celltype}_matrix.csv             # Donor×donor similarity matrix
-├── {celltype}_adjusted.csv           # Covariate-adjusted similarity
-├── {celltype}_gene_correlations.csv  # Ranked genes (KL divergence)
-├── {celltype}_trajectory.csv         # Donor trajectory scores
-└── {celltype}_top_genes_trajectory.png  # Final visualization
+└── {celltype}/
+    ├── {celltype}_measures.csv           # Pairwise similarity scores
+    ├── {celltype}_matrix.csv             # Donor×donor similarity matrix
+    ├── {celltype}_adjusted.csv           # Covariate-adjusted similarity
+    ├── {celltype}_gene_correlations.csv  # Ranked genes (KL divergence)
+    ├── {celltype}_trajectory.csv         # Donor trajectory scores
+    └── {celltype}_top_genes_trajectory.png  # Final visualization
 ```
 
 ## Demo Mode

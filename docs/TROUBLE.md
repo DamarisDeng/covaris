@@ -72,8 +72,8 @@ If you don't need trajectory fitting, you can stop after Stage 6 and run Stage 8
 Each stage reads the output of previous stages. If Stage N fails, verify that Stage N−1 completed successfully:
 
 ```bash
-ls -lh data/<project>/      # check subset and donor h5ad files
-ls -lh results/<project>/   # check CSV files
+ls -lh data/<project>/                # check subset and donor h5ad files
+ls -lh results/<project>/<celltype>/  # check CSV files
 ```
 
 Re-run only the failed stage:

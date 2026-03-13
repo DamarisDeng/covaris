@@ -5,9 +5,9 @@ Stage 6: Rank Genes
 Rank genes by correlation with shape conformity using KL divergence.
 
 Inputs:  data/{project}/{celltype}_subset.h5ad
-         results/{project}/{celltype}_adjusted.csv
-Outputs: results/{project}/{celltype}_gene_correlations.csv
-         results/{project}/gene_dict_{celltype}.json
+         results/{project}/{celltype}/{celltype}_adjusted.csv
+Outputs: results/{project}/{celltype}/{celltype}_gene_correlations.csv
+         results/{project}/{celltype}/gene_dict_{celltype}.json
 Config:  analysis.cell_type
 """
 import argparse
@@ -20,6 +20,7 @@ import scanpy as sc
 
 from covaris.feature_detection import rank_genes_by_correlation
 from covaris.config import get_cell_type
+from src.pipeline._paths import get_results_dir, get_processed_dir
 
 
 def main():
@@ -31,14 +32,18 @@ def main():
         config = yaml.safe_load(f)
 
     project = config['project_name']
-    processed_dir = Path('data') / project
-    results_dir = Path('results') / project
+    cell_type = get_cell_type(config)
+    processed_dir = get_processed_dir(project)
+    results_dir = get_results_dir(project, cell_type)
     processed_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
 
-    cell_type = get_cell_type(config)
     subset_path = processed_dir / f"{cell_type}_subset.h5ad"
-    adjusted_path = results_dir / f"{cell_type}_adjusted.csv"
+    # Use adjusted.csv if covariate adjustment was done, otherwise use matrix.csv
+    if 'covariate_adjustment' in config:
+        matrix_path = results_dir / f"{cell_type}_adjusted.csv"
+    else:
+        matrix_path = results_dir / f"{cell_type}_matrix.csv"
     corr_out = results_dir / f"{cell_type}_gene_correlations.csv"
     dict_out = results_dir / f"gene_dict_{cell_type}.json"
 
@@ -46,8 +51,8 @@ def main():
     adata = sc.read_h5ad(subset_path)
     print(f"  {adata.n_obs:,} cells x {adata.n_vars:,} genes")
 
-    print(f"  Loading similarity matrix: {adjusted_path}")
-    S = pd.read_csv(adjusted_path, index_col=0)
+    print(f"  Loading similarity matrix: {matrix_path}")
+    S = pd.read_csv(matrix_path, index_col=0)
 
     print(f"  Ranking {adata.n_vars:,} genes by KL divergence correlation...")
     results = rank_genes_by_correlation(

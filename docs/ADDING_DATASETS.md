@@ -155,8 +155,13 @@ make CONFIG=config/pipeline_HSC.yaml all
 Results:
 ```
 results/
-  ETP_study/
-  HSC_study/
+  my_study/
+    ETP/
+      ETP_measures.csv
+      ...
+    HSC/
+      HSC_measures.csv
+      ...
 ```
 
 ---

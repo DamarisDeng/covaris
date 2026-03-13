@@ -10,19 +10,19 @@ config/pipeline.yaml
 [01] data/{project}/{ct}_subset.h5ad
     │
     ▼
-[02] results/{project}/{ct}_measures.csv
+[02] results/{project}/{ct}/{ct}_measures.csv
     │
     ▼
-[03] results/{project}/{ct}_matrix.csv
+[03] results/{project}/{ct}/{ct}_matrix.csv
     │
     ▼
-[04] results/{project}/{ct}_adjusted.csv ──────────────────┐
-    │                                                       │
-    ▼                                                       │
-[05] data/{project}/{ct}_donor.h5ad ───────────────┐       │
-    │                                               │       │
-    ▼                                               ▼       ▼
-[07] results/{project}/{ct}_trajectory.csv   [06] gene_correlations.csv
+[04] results/{project}/{ct}/{ct}_adjusted.csv ────────────────┐
+    │                                                           │
+    ▼                                                           │
+[05] data/{project}/{ct}_donor.h5ad ───────────────┐           │
+    │                                               │           │
+    ▼                                               ▼           ▼
+[07] results/{project}/{ct}/{ct}_trajectory.csv   [06] gene_correlations.csv
     │                                               │
     └──────────────────────┬────────────────────────┘
                            ▼
@@ -61,7 +61,7 @@ The subset is a copy of the original AnnData filtered to cells where `obs[cellty
 **Purpose:** Compute pairwise shape conformity between all donor pairs.
 
 **Input:** `data/{project}/{celltype}_subset.h5ad`
-**Output:** `results/{project}/{celltype}_measures.csv` (columns: `donor1`, `donor2`, `s`)
+**Output:** `results/{project}/{celltype}/{celltype}_measures.csv` (columns: `donor1`, `donor2`, `s`)
 **Config keys:** `analysis.cell_type`
 
 **Algorithm:** For each unordered donor pair $(i, j)$, the shape conformity measure computes how well the top-$r$ gene expression subspaces of donor $i$ and donor $j$ align:
@@ -78,8 +78,8 @@ where $\sigma_k$ are singular values of the cross-covariance matrix and $\lambda
 
 **Purpose:** Convert the long-format pairwise CSV to a square symmetric matrix.
 
-**Input:** `results/{project}/{celltype}_measures.csv`
-**Output:** `results/{project}/{celltype}_matrix.csv` (N×N donor-by-donor matrix, diagonal = 1)
+**Input:** `results/{project}/{celltype}/{celltype}_measures.csv`
+**Output:** `results/{project}/{celltype}/{celltype}_matrix.csv` (N×N donor-by-donor matrix, diagonal = 1)
 
 ---
 
@@ -87,8 +87,8 @@ where $\sigma_k$ are singular values of the cross-covariance matrix and $\lambda
 
 **Purpose:** Remove the influence of known confounders (age, sex, batch, etc.) from the similarity matrix.
 
-**Input:** `results/{project}/{celltype}_matrix.csv`, `config.input.metadata_path`
-**Output:** `results/{project}/{celltype}_adjusted.csv`
+**Input:** `results/{project}/{celltype}/{celltype}_matrix.csv`, `config.input.metadata_path`
+**Output:** `results/{project}/{celltype}/{celltype}_adjusted.csv`
 **Config keys:** `covariate_adjustment.covariates`, `covariate_adjustment.categorical_covariates`, `covariate_adjustment.sample_col`
 
 **If the `covariate_adjustment` section is absent from the config, this stage is skipped** and the matrix is copied unchanged so downstream stages have a consistent input.
@@ -105,7 +105,7 @@ Fits $S_{ij} = \alpha + \beta^\top Z_{ij} + \varepsilon_{ij}$ and uses the resid
 
 **Purpose:** Aggregate cell-level data to a donor-level AnnData.
 
-**Input:** `data/{project}/{celltype}_subset.h5ad`, `results/{project}/{celltype}_adjusted.csv`
+**Input:** `data/{project}/{celltype}_subset.h5ad`, `results/{project}/{celltype}/{celltype}_adjusted.csv`
 **Output:** `data/{project}/{celltype}_donor.h5ad`
 
 The donor AnnData stores:
@@ -119,10 +119,10 @@ The donor AnnData stores:
 
 **Purpose:** Rank all genes by how strongly their expression distributions vary with donor similarity.
 
-**Input:** `data/{project}/{celltype}_subset.h5ad`, `results/{project}/{celltype}_adjusted.csv`
+**Input:** `data/{project}/{celltype}_subset.h5ad`, `results/{project}/{celltype}/{celltype}_adjusted.csv`
 **Output:**
-- `results/{project}/{celltype}_gene_correlations.csv` (columns: `gene`, `correlation`, `n_valid_pairs`)
-- `results/{project}/gene_dict_{celltype}.json` (top 100 gene names)
+- `results/{project}/{celltype}/{celltype}_gene_correlations.csv` (columns: `gene`, `correlation`, `n_valid_pairs`)
+- `results/{project}/{celltype}/gene_dict_{celltype}.json` (top 100 gene names)
 
 **Algorithm:** For each gene $g$:
 1. Construct a donor-by-donor dissimilarity matrix $D_g$ using symmetric KL divergence between per-donor expression histograms. Histograms use a zero bin (for dropout) plus log-spaced positive bins, with Jeffreys prior smoothing ($\alpha = 0.5$).
@@ -136,7 +136,7 @@ The donor AnnData stores:
 **Purpose:** Fit a principal curve through the donor PCA embedding using MorphoGAM.
 
 **Input:** `data/{project}/{celltype}_donor.h5ad`
-**Output:** `results/{project}/{celltype}_trajectory.csv` (columns: `donor_id`, `trajectory_score`)
+**Output:** `results/{project}/{celltype}/{celltype}_trajectory.csv` (columns: `donor_id`, `trajectory_score`)
 **Requires:** Docker with `morphogam-trajectory:latest` image (`make docker-build`)
 
 Extracts PC1/PC2 from `.obsm['X_covaris_pca']`, passes them to MorphoGAM via Docker, and returns normalized trajectory scores in $[0, 1]$.
@@ -148,7 +148,7 @@ Extracts PC1/PC2 from `.obsm['X_covaris_pca']`, passes them to MorphoGAM via Doc
 **Purpose:** Plot top genes colored on the donor trajectory embedding.
 
 **Input:** `data/{project}/{celltype}_donor.h5ad`, gene correlations, trajectory
-**Output:** `results/{project}/{celltype}_top_genes_trajectory.png`
+**Output:** `results/{project}/{celltype}/{celltype}_top_genes_trajectory.png`
 **Config keys:** `visualization.genes_to_plot`, `visualization.n_genes_to_plot`
 
 Each subplot shows donor PCA positions colored by per-donor mean expression of one gene. If a trajectory CSV exists, the trajectory score is shown as the first panel. If `genes_to_plot` is non-empty in config, those specific genes are plotted; otherwise the top `n_genes_to_plot` from Stage 6 are used.

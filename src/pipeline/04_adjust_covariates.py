@@ -6,9 +6,9 @@ Adjust similarity matrix for covariates (age, sex, batch, etc.).
 If the 'covariate_adjustment' section is absent from config, the matrix is
 copied to adjusted.csv unchanged so downstream steps have a consistent input.
 
-Inputs:  results/{project}/{celltype}_matrix.csv
+Inputs:  results/{project}/{celltype}/{celltype}_matrix.csv
          config['input']['metadata_path']
-Outputs: results/{project}/{celltype}_adjusted.csv
+Outputs: results/{project}/{celltype}/{celltype}_adjusted.csv
 Config:  covariate_adjustment.covariates, covariate_adjustment.categorical_covariates
 """
 import argparse
@@ -20,6 +20,7 @@ import pandas as pd
 
 from covaris.regress_covariates import adjust_similarity
 from covaris.config import get_cell_type
+from src.pipeline._paths import get_results_dir, get_processed_dir
 
 
 def main():
@@ -31,12 +32,11 @@ def main():
         config = yaml.safe_load(f)
 
     project = config['project_name']
-    processed_dir = Path('data') / project
-    results_dir = Path('results') / project
+    cell_type = get_cell_type(config)
+    processed_dir = get_processed_dir(project)
+    results_dir = get_results_dir(project, cell_type)
     processed_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
-
-    cell_type = get_cell_type(config)
     matrix_path = results_dir / f"{cell_type}_matrix.csv"
     out_path = results_dir / f"{cell_type}_adjusted.csv"
 

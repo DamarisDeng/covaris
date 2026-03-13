@@ -24,7 +24,8 @@ $(MAKEVARS_FILE): $(CONFIG) scripts/print_make_vars.py
 
 # Output paths (derived from config)
 PROCESSED := data/$(PROJECT)
-RESULTS   := results/$(PROJECT)
+RESULTS   := results/$(PROJECT)/$(CELLTYPE)
+RESULTS_PROJECT := results/$(PROJECT)  # For clean targets (removes all cell types)
 
 # Conditional adjusted matrix: use matrix.csv directly if no covariate adjustment
 ifeq ($(HAS_COVARIATE),True)
@@ -275,7 +276,7 @@ clean: guard-clean
 		exit 1; \
 	fi
 	@echo "Cleaning all generated files for project '$(PROJECT)'..."
-	rm -rf -- "$(PROCESSED)" "$(RESULTS)"
+	rm -rf -- "$(PROCESSED)" "$(RESULTS_PROJECT)"
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 	find . -type f -name "*.pyc" -delete 2>/dev/null || true
 	@echo "Clean complete."
@@ -291,7 +292,7 @@ clean-results: guard-clean
 		exit 1; \
 	fi
 	@echo "Cleaning results for project '$(PROJECT)'..."
-	rm -rf -- "$(RESULTS)"
+	rm -rf -- "$(RESULTS_PROJECT)"
 	@echo "Clean complete."
 
 # ──────────────────────────────────────────────

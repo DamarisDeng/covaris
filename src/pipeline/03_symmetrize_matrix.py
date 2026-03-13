@@ -4,8 +4,8 @@ Stage 3: Symmetrize Matrix
 
 Convert pairwise measures to a symmetric donor-by-donor matrix.
 
-Inputs:  results/{project}/{celltype}_measures.csv
-Outputs: results/{project}/{celltype}_matrix.csv
+Inputs:  results/{project}/{celltype}/{celltype}_measures.csv
+Outputs: results/{project}/{celltype}/{celltype}_matrix.csv
 Config:  analysis.cell_type
 """
 import argparse
@@ -16,6 +16,7 @@ import pandas as pd
 
 from covaris.organize_data import measure2matrix
 from covaris.config import get_cell_type
+from src.pipeline._paths import get_results_dir, get_processed_dir
 
 
 def main():
@@ -27,12 +28,11 @@ def main():
         config = yaml.safe_load(f)
 
     project = config['project_name']
-    processed_dir = Path('data') / project
-    results_dir = Path('results') / project
+    cell_type = get_cell_type(config)
+    processed_dir = get_processed_dir(project)
+    results_dir = get_results_dir(project, cell_type)
     processed_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
-
-    cell_type = get_cell_type(config)
     in_path = results_dir / f"{cell_type}_measures.csv"
     out_path = results_dir / f"{cell_type}_matrix.csv"
 

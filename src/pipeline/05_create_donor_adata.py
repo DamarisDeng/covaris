@@ -5,7 +5,7 @@ Stage 5: Create Donor AnnData
 Create donor-level AnnData from cell-level subset + similarity matrix.
 
 Inputs:  data/{project}/{celltype}_subset.h5ad
-         results/{project}/{celltype}_adjusted.csv
+         results/{project}/{celltype}/{celltype}_adjusted.csv
 Outputs: data/{project}/{celltype}_donor.h5ad
 Config:  analysis.cell_type
 """
@@ -18,6 +18,7 @@ import scanpy as sc
 
 from covaris.organize_data import initialize_donor_adata
 from covaris.config import get_cell_type
+from src.pipeline._paths import get_results_dir, get_processed_dir
 
 
 def main():
@@ -29,22 +30,26 @@ def main():
         config = yaml.safe_load(f)
 
     project = config['project_name']
-    processed_dir = Path('data') / project
-    results_dir = Path('results') / project
+    cell_type = get_cell_type(config)
+    processed_dir = get_processed_dir(project)
+    results_dir = get_results_dir(project, cell_type)
     processed_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
 
-    cell_type = get_cell_type(config)
     subset_path = processed_dir / f"{cell_type}_subset.h5ad"
-    adjusted_path = results_dir / f"{cell_type}_adjusted.csv"
+    # Use adjusted.csv if covariate adjustment was done, otherwise use matrix.csv
+    if 'covariate_adjustment' in config:
+        matrix_path = results_dir / f"{cell_type}_adjusted.csv"
+    else:
+        matrix_path = results_dir / f"{cell_type}_matrix.csv"
     out_path = processed_dir / f"{cell_type}_donor.h5ad"
 
     print(f"[Stage 5] Loading subset: {subset_path}")
     adata = sc.read_h5ad(subset_path)
     print(f"  {adata.n_obs:,} cells x {adata.n_vars:,} genes")
 
-    print(f"  Loading similarity matrix: {adjusted_path}")
-    S = pd.read_csv(adjusted_path, index_col=0)
+    print(f"  Loading similarity matrix: {matrix_path}")
+    S = pd.read_csv(matrix_path, index_col=0)
     print(f"  Similarity matrix shape: {S.shape}")
 
     print("  Creating donor-level AnnData...")

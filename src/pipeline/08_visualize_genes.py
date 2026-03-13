@@ -7,9 +7,9 @@ If visualization.genes_to_plot is non-empty, those specific genes are used.
 Otherwise, the top N genes from gene correlations are used.
 
 Inputs:  data/{project}/{celltype}_donor.h5ad
-         results/{project}/{celltype}_gene_correlations.csv
-         results/{project}/{celltype}_trajectory.csv
-Outputs: results/{project}/{celltype}_top_genes_trajectory.png
+         results/{project}/{celltype}/{celltype}_gene_correlations.csv
+         results/{project}/{celltype}/{celltype}_trajectory.csv
+Outputs: results/{project}/{celltype}/{celltype}_top_genes_trajectory.png
 Config:  analysis.cell_type, visualization.genes_to_plot, visualization.n_genes_to_plot
 """
 import argparse
@@ -21,6 +21,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
 from covaris.config import get_cell_type
+from src.pipeline._paths import get_results_dir, get_processed_dir
 import numpy as np
 import pandas as pd
 import scanpy as sc
@@ -35,12 +36,11 @@ def main():
         config = yaml.safe_load(f)
 
     project = config['project_name']
-    processed_dir = Path('data') / project
-    results_dir = Path('results') / project
+    cell_type = get_cell_type(config)
+    processed_dir = get_processed_dir(project)
+    results_dir = get_results_dir(project, cell_type)
     processed_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
-
-    cell_type = get_cell_type(config)
     vis_config = config.get('visualization', {})
     genes_to_plot = vis_config.get('genes_to_plot', [])
     n_genes_to_plot = vis_config.get('n_genes_to_plot', 10)
