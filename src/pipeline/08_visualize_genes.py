@@ -36,6 +36,7 @@ def main():
         config = yaml.safe_load(f)
 
     project = config['project_name']
+    cell_type_raw = get_cell_type(config, sanitize=False)  # For display
     cell_type = get_cell_type(config)
     processed_dir = get_processed_dir(project)
     results_dir = get_results_dir(project, cell_type)
@@ -117,7 +118,7 @@ def main():
     for idx in range(len(color_keys), nrows * ncols):
         axes.flat[idx].set_visible(False)
 
-    fig.suptitle(f"{cell_type} — Top Genes on Trajectory", fontsize=13)
+    fig.suptitle(f"{cell_type_raw} — Top Genes on Trajectory", fontsize=13)
     plt.tight_layout()
     plt.savefig(out_path, dpi=120, bbox_inches='tight')
     plt.close()

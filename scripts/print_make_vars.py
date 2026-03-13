@@ -17,14 +17,7 @@ import argparse
 import sys
 from pathlib import Path
 
-
-def get_cell_type(config: dict) -> str:
-    """Extract and normalize cell_type from pipeline config.
-
-    Returns 'all_cells' if not specified or null.
-    """
-    cell_type = config.get('analysis', {}).get('cell_type', 'all_cells')
-    return cell_type if cell_type else 'all_cells'
+from covaris.config import get_cell_type
 
 
 def main():
@@ -53,7 +46,7 @@ def main():
 
     # Extract required variables
     project = config.get('project_name', '')
-    celltype = get_cell_type(config)
+    celltype = get_cell_type(config)  # Sanitized by default
 
     # Extract input paths
     h5ad_path = config.get('input', {}).get('h5ad_path', '')
